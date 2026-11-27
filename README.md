@@ -1,6 +1,6 @@
 # Spring Boot Agent Demo
 
-基于 Spring Boot 4.0.5 和 Spring AI 2.0.0 的电商售后示例。应用提供 ReAct 工具调用和多 Agent 路由两个入口，共用模拟订单和物流工具。
+基于 Spring Boot 4.2.0 和 Spring AI 2.1.0 的电商售后示例。应用提供 ReAct 工具调用和多 Agent 路由两个入口，共用模拟订单和物流工具。
 
 ## 本地启动
 

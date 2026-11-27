@@ -1,2 +1,5 @@
 # 项目排除路径
 /target/
+
+# 本机测试凭据
+/config/application-test.yml
