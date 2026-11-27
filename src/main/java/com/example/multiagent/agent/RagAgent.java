@@ -1,9 +1,11 @@
 package com.example.multiagent.agent;
 
-import com.example.multiagent.rag.VectorStoreService;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
+
+import com.example.multiagent.rag.VectorStoreService;
 
 @Component
 public class RagAgent {
@@ -11,7 +13,7 @@ public class RagAgent {
     private final ChatClient chatClient;
     private final VectorStoreService vectorStore;
 
-    public RagAgent(ChatClient.Builder builder, VectorStoreService vectorStore) {
+    public RagAgent(ChatClient.Builder builder, @Lazy VectorStoreService vectorStore) {
         this.chatClient = builder.build();
         this.vectorStore = vectorStore;
     }
@@ -24,7 +26,7 @@ public class RagAgent {
                 .system("""
                 你是知识问答Agent。基于以下知识回答问题。
                 如果知识不足以回答，请如实告知。
-                
+
                 相关知识：
                 %s
                 """.formatted(knowledge))

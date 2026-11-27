@@ -1,19 +1,22 @@
 package com.example.multiagent.rag;
 
-import cn.hutool.crypto.digest.MD5;
 import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.stereotype.Service;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import cn.hutool.crypto.digest.MD5;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+
+import lombok.extern.slf4j.Slf4j;
+
 @Slf4j
+@Lazy
 @Service
 public class VectorStoreService {
 
@@ -24,7 +27,7 @@ public class VectorStoreService {
     }
 
     @PostConstruct
-    public void initKnowledgeBase() {
+    void initKnowledgeBase() {
         // 初始化知识库
         List<String> docList = List.of(
                 "退货政策：签收后7天内可申请无理由退货",
@@ -35,16 +38,14 @@ public class VectorStoreService {
         List<Document> documents = docList.stream()
                 .map(text -> new Document(generateId(text), text, new HashMap<>()))
                 .collect(Collectors.toList());
-        List<String> ids = documents.stream().map(Document::getId).collect(Collectors.toList());
-        vectorStore.delete(ids);
         vectorStore.add(documents);
-        log.info("初始化知识库完成，文档数量: {}", documents.size());
+        log.info("VectorStoreService, initKnowledgeBase, 初始化知识库完成，文档数量: {}", documents.size());
     }
 
     public String search(String query) {
-        log.info("查询: {}", query);
+        log.info("VectorStoreService, search, 查询: {}", query);
         SearchRequest searchRequest = SearchRequest.builder().query(query).topK(99).build();
-        log.info("查询请求组装参数: {}", searchRequest);
+        log.info("VectorStoreService, search, 查询请求组装参数: {}", searchRequest);
         List<Document> results = vectorStore.similaritySearch(searchRequest);
         return results.stream()
                 .map(Document::getText)

@@ -2,31 +2,26 @@ server:
   port: 8080
 
 spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/postgres
-    username: postgres
-    password: 123456
   ai:
-    vectorstore:
-      pgvector:
-        index-type: HNSW
-        distance-type: COSINE_DISTANCE
-        dimensions: 1536
-        max-document-batch-size: 10000
-
     openai:
-      base-url: https://open.bigmodel.cn/api/paas/v4
-      # 从环境变量中获取 OpenAI API 密钥
-      api-key: ${OPENAI_API_KEY}
+      base-url: ${OPENAI_BASE_URL:https://open.bigmodel.cn/api/paas/v4}
+      api-key: ${OPENAI_API_KEY:local-placeholder}
       chat:
-        model: glm-4.6
+        model: ${OPENAI_CHAT_MODEL:glm-4.6}
       embedding:
-        model: embedding-3
-
-
-    # MCP Server 配置（使用 Stdio 传输，指向本地 MCP 服务器进程）
+        model: ${OPENAI_EMBEDDING_MODEL:embedding-3}
+        dimensions: ${EMBEDDING_DIMENSIONS:1536}
     mcp:
       server:
         stdio: false
         annotation-scanner:
           enabled: true
+---
+spring:
+  config:
+    activate:
+      on-profile: "!pgvector"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration

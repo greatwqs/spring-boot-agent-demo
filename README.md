@@ -1,160 +1,65 @@
-# Spring Boot Agent Demo 学习笔记
+# Spring Boot Agent Demo
 
-## 1. 项目概览
+基于 Spring Boot 4.0.5 和 Spring AI 2.0.0 的电商售后示例。应用提供 ReAct 工具调用和多 Agent 路由两个入口，共用模拟订单和物流工具。
 
-这个项目是一个多智能体（Multi-Agent）demo，使用 Spring Boot + Spring AI 构建。核心目标是通过多个 Agent 协同处理不同问题类型，同时保留对话记忆、支持工具调用，并结合检索增强生成（RAG）。
+## 本地启动
 
-主线代码位于 `src/main/java/com/example/multiagent`，这部分才是当前实际运行的多 Agent demo。项目还包含一个独立的 `agentdemo/` 示例目录，展示简单的 `ChatClient` Bean 配置和 Spring Boot 应用启动，但它不是当前主线多 Agent 逻辑的一部分。
+使用 JDK 21 和 Maven，在项目根目录执行以下命令。调用默认配置的智谱模型时，请使用有效的 API 密钥。
 
-重要依赖：
-- Spring Boot `4.0.5`
-- Java `21`
-- Spring AI `2.0.0`
-- `spring-ai-starter-mcp-server-webmvc`
-- `spring-ai-starter-model-openai`
-- `spring-ai-starter-vector-store-pgvector`
+```bash
+export OPENAI_API_KEY='你的智谱 API 密钥'
+mvn spring-boot:run
+```
 
-主要模块：
-- `src/main/java/com/example/multiagent/agent`：不同 Agent 实现
-- `src/main/java/com/example/multiagent/controller`：路由与会话流程
-- `src/main/java/com/example/multiagent/memory`：会话记忆管理
-- `src/main/java/com/example/multiagent/rag`：知识检索组件
-- `src/main/java/com/example/multiagent/tools`：模型可调用工具
+也可以运行 `mvn package`，再执行 `java -jar target/spring-boot-agent-demo-1.0.0.jar`。默认端口为 `8080`。
 
+默认使用内存向量库，应用可在没有 PostgreSQL 和模型密钥的情况下启动。调用问答接口需要模型服务可用。首次进入 RAG 分支时，应用调用嵌入模型为内置知识生成向量。
 
-## 2. 关键概念对照
+## 接口示例
 
-### Agent
-- `RouterAgent`：路由 Agent，负责判断当前问题应该交给 `order` 还是 `rag` 处理。
-  - 文件：`src/main/java/com/example/multiagent/agent/RouterAgent.java`
-- `OrderAgent`：订单处理 Agent，负责订单和物流类查询。
-  - 文件：`src/main/java/com/example/multiagent/agent/OrderAgent.java`
-- `RagAgent`：知识问答 Agent，负责基于知识库回答常见问题。
-  - 文件：`src/main/java/com/example/multiagent/agent/RagAgent.java`
+两个接口都接收纯文本请求体。
 
-### Workflow
-工作流程由 `MultiAgentController.chat()` 实现：
-1. 接收请求
-2. 从 `ConversationMemory` 读取历史
-3. 让 `RouterAgent` 做路由决策
-4. 调用对应子 Agent 处理
-5. 保存用户和助手消息到记忆
-6. 返回最终结果
+| 接口 | 响应 | 用途 |
+| --- | --- | --- |
+| `POST /agent/react` | 完整文本 | 在有限轮次内调用模型和订单、物流工具 |
+| `POST /multi-agent/chat?sessionId=demo` | SSE（`text/event-stream`） | 根据问题和历史路由至订单或知识问答 Agent |
 
-- 文件：`src/main/java/com/example/multiagent/controller/MultiAgentController.java`
+```bash
+curl -H 'Content-Type: text/plain; charset=UTF-8' \
+  --data '请查询订单 12345 的状态' http://localhost:8080/agent/react
 
-### Planning
-本项目中的 Planning 是“决策分派流程”：
-- `RouterAgent` 分析用户意图
-- 决定走 `order` 还是 `rag`
-- 每个 Agent 根据自身 system prompt 规划如何回答
+curl -N -H 'Content-Type: text/plain; charset=UTF-8' \
+  --data '退货政策是什么？' 'http://localhost:8080/multi-agent/chat?sessionId=demo'
+```
 
-### Memory
-会话记忆由 `ConversationMemory` 管理：
-- 保存每个 session 的消息列表
-- `getHistory()` 返回完整历史
-- `getSummary()` 返回最近 5 轮对话（即最近 10 条消息）的文本摘要
+多 Agent 接口可用同一个 `sessionId` 继续对话。省略时使用 `default`。
 
-- 文件：`src/main/java/com/example/multiagent/memory/ConversationMemory.java`
+## 模型和向量库配置
 
-### Tool Use
-工具由 `@Tool` 注解注册到 Spring AI：
-- `OrderQueryTool`：订单查询工具
-- `LogisticsQueryTool`：物流查询工具
-- `NotificationTool`：短信通知工具
-- `ReturnApplyTool`：退货申请工具
+| 环境变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | 本地占位值 | 模型服务密钥 |
+| `OPENAI_BASE_URL` | `https://open.bigmodel.cn/api/paas/v4` | OpenAI 兼容接口基础地址 |
+| `OPENAI_CHAT_MODEL` | `glm-4.6` | 聊天模型 |
+| `OPENAI_EMBEDDING_MODEL` | `embedding-3` | 嵌入模型 |
+| `EMBEDDING_DIMENSIONS` | `1536` | 嵌入向量维度 |
 
-当前 `OrderAgent` 通过 `ChatClient.Builder.defaultTools(...)` 绑定了 `OrderQueryTool` 和 `LogisticsQueryTool`，所以模型可以选择调用这些工具来完成订单或物流查询。
+如需持久化向量，启用 `pgvector` profile。目标 PostgreSQL 实例需支持 pgvector，数据库用户需有初始化所需扩展和向量表的权限。
 
-- 文件：
-  - `src/main/java/com/example/multiagent/tools/OrderQueryTool.java`
-  - `src/main/java/com/example/multiagent/tools/LogisticsQueryTool.java`
-  - `src/main/java/com/example/multiagent/tools/NotificationTool.java`
-  - `src/main/java/com/example/multiagent/tools/ReturnApplyTool.java`
+```bash
+export SPRING_PROFILES_ACTIVE=pgvector
+export PGVECTOR_PASSWORD='你的数据库密码'
+mvn spring-boot:run
+```
 
+`PGVECTOR_URL` 默认是 `jdbc:postgresql://localhost:5432/postgres`，`PGVECTOR_USERNAME` 默认是 `postgres`。使用已有向量表时，嵌入模型的输出维度须与表结构一致。会话历史仍保存在应用进程内。
 
-## 3. 进阶概念
+## 项目结构
 
-### MCP（Multi-Agent Control/Coordination）
-项目中的 MCP 不是单一类，而是整体多 Agent 协同结构：
-- `MultiAgentController` 负责统一入口和会话管理
-- `RouterAgent` 负责调度
-- `OrderAgent` / `RagAgent` 执行具体任务
-- `ConversationMemory` 提供跨轮上下文
+| 路径 | 职责 |
+| --- | --- |
+| [src/main/java/com/example/multiagent](src/main/java/com/example/multiagent) | Spring Boot 启动入口、多 Agent 路由、会话记忆、知识检索和共享工具 |
+| [src/main/java/com/example/agentdemo](src/main/java/com/example/agentdemo) | ReAct 接口与工具调用循环 |
+| [src/main/resources](src/main/resources) | 默认配置与 pgvector profile 配置 |
 
-### Function Calling
-- `@Tool` 让模型能够“调用 Java 方法”
-- Spring AI 将工具注册到 `ChatClient`，模型生成结构化调用，框架执行后返回结果
-- 典型场景是 `OrderAgent` 里通过 `defaultTools` 注册工具
-
-### RAG（Retrieval-Augmented Generation）
-- `RagAgent` 先用 `VectorStoreService.search(userInput)` 检索相关知识
-- 再把检索结果作为 prompt 提供给模型
-- 这就是“检索增强生成”：先检索知识，再生成回答
-
-- 文件：`src/main/java/com/example/multiagent/rag/VectorStoreService.java`
-
-### Embedding
-- Embedding 在本工程中由 `VectorStore` 封装实现
-- 核心思想是把文本转成向量，再按相似度检索
-- 这里的 `VectorStoreService` 使用语义搜索返回最相关文档
-
-
-## 4. 代码流程简述
-
-### 用户入口
-- API：`POST /multi-agent/chat`
-- 控制器：`MultiAgentController.chat(...)`
-- 响应类型：`text/event-stream`，使用 SSE 流式返回模型内容
-
-### 路由决策
-- `RouterAgent.route(userInput, history)`
-- 生成 JSON 字符串 `{"agent":"order|rag","reason":"..."}`
-- Controller 解析后选择子 Agent
-
-### 子 Agent 处理
-- `OrderAgent.handle(...)`：将历史和用户问题传给模型，并允许模型调用订单/物流工具
-- `RagAgent.handle(...)`：先检索知识，再让模型回答
-
-### 记忆保存
-- Controller 将用户消息和助手消息加入 `ConversationMemory`
-- `getSummary()` 将最近历史组织成文本，供路由或响应使用
-- 如果模型或路由解析失败，`MultiAgentController` 还会通过文本关键字回退判断 agentType
-
-
-## 5. 学习建议
-
-1. 先运行项目，分别发送：
-   - 订单类问题，例如“我的订单 123456 什么时候签收？”
-   - 退货政策类问题，例如“退货政策是什么？”
-2. 观察日志：`sessionId`、`agentType`、历史上下文是否正确
-3. 尝试修改 `RouterAgent` 的 system prompt，体验不同路由策略
-4. 尝试在 `RagAgent` 的 `VectorStoreService` 中增加文档，观察回答是否变化
-5. 尝试将 `OrderAgent` 扩展为注册 `NotificationTool` 和 `ReturnApplyTool`，学习更多工具调用场景
-
-
-## 6. 关键文件索引
-- `src/main/java/com/example/multiagent/controller/MultiAgentController.java`
-- `src/main/java/com/example/multiagent/agent/RouterAgent.java`
-- `src/main/java/com/example/multiagent/agent/OrderAgent.java`
-- `src/main/java/com/example/multiagent/agent/RagAgent.java`
-- `src/main/java/com/example/multiagent/memory/ConversationMemory.java`
-- `src/main/java/com/example/multiagent/rag/VectorStoreService.java`
-- `src/main/java/com/example/multiagent/tools/OrderQueryTool.java`
-- `src/main/java/com/example/multiagent/tools/LogisticsQueryTool.java`
-- `src/main/java/com/example/multiagent/tools/NotificationTool.java`
-- `src/main/java/com/example/multiagent/tools/ReturnApplyTool.java`
-- `agentdemo/config/AiConfig.java` (辅助示例)
-- `agentdemo/AgentDemoApplication.java` (辅助示例)
-
-
-## 6. 关键文件索引
-- `src/main/java/com/example/multiagent/controller/MultiAgentController.java`
-- `src/main/java/com/example/multiagent/agent/RouterAgent.java`
-- `src/main/java/com/example/multiagent/agent/OrderAgent.java`
-- `src/main/java/com/example/multiagent/agent/RagAgent.java`
-- `src/main/java/com/example/multiagent/memory/ConversationMemory.java`
-- `src/main/java/com/example/multiagent/rag/VectorStoreService.java`
-- `src/main/java/com/example/multiagent/tools/OrderQueryTool.java`
-- `src/main/java/com/example/multiagent/tools/LogisticsQueryTool.java`
-- `src/main/java/com/example/multiagent/tools/NotificationTool.java`
+两个入口的调用顺序、路由与记忆机制见 [AGENT_WORKFLOW_NOTES.md](AGENT_WORKFLOW_NOTES.md)。

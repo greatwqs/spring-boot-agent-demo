@@ -1,22 +1,29 @@
 package com.example.multiagent.controller;
 
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
+import tools.jackson.databind.json.JsonMapper;
+
 import com.example.multiagent.agent.OrderAgent;
 import com.example.multiagent.agent.RagAgent;
 import com.example.multiagent.agent.RouterAgent;
 import com.example.multiagent.memory.ConversationMemory;
+
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.*;
-import reactor.core.publisher.Flux;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @RestController
 @RequestMapping("/multi-agent")
 public class MultiAgentController {
+
+    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final RouterAgent routerAgent;
     private final OrderAgent orderAgent;
@@ -36,36 +43,36 @@ public class MultiAgentController {
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> chat(@RequestParam(defaultValue = "default") String sessionId,
                              @RequestBody String userInput) {
-        log.info("sessionId: {}, userInput: {}", sessionId, userInput);
+        log.info("MultiAgentController, chat, sessionId: {}, userInput: {}", sessionId, userInput);
 
         // 1. 获取历史记忆
         String history = memory.getSummary(sessionId);
-        log.info("history: {}", history);
+        log.info("MultiAgentController, chat, history: {}", history);
 
         // 2. 路由决策
         String routing = routerAgent.route(userInput, history);
         String agentType = extractAgentType(routing);
-        log.info("agentType: {}", agentType);
+        log.info("MultiAgentController, chat, agentType: {}", agentType);
 
         memory.addMessage(sessionId, new UserMessage(userInput));
 
         StringBuilder responseAccumulator = new StringBuilder();
         return handleWithRetry(agentType, userInput, history)
                 .doOnNext(responseAccumulator::append)
-                .doOnError(e -> log.error("Agent {} 响应流发生错误", agentType, e))
+                .doOnError(e -> log.error("MultiAgentController, chat, Agent {} 响应流发生错误", agentType, e))
                 .onErrorResume(e -> Flux.just("抱歉，无法处理该问题"))
                 .doOnComplete(() -> {
                     String finalResponse = responseAccumulator.toString();
                     memory.addMessage(sessionId, new AssistantMessage(finalResponse));
-                    log.info("保存记忆 history: {}", memory.getHistory(sessionId));
-                    log.info("response: {}", finalResponse);
+                    log.info("MultiAgentController, chat, 保存记忆 history: {}", memory.getHistory(sessionId));
+                    log.info("MultiAgentController, chat, response: {}", finalResponse);
                 });
     }
 
     private Flux<String> handleWithRetry(String agentType, String userInput, String history) {
         Flux<String> response = handleAgent(agentType, userInput, history);
         return response.switchIfEmpty(Flux.defer(() -> {
-                    log.warn("Agent {} 返回为空，重试一次", agentType);
+                    log.warn("MultiAgentController, handleWithRetry, Agent {} 返回为空，重试一次", agentType);
                     return handleAgent(agentType, userInput, history);
                 }))
                 .switchIfEmpty(Flux.just("抱歉，无法处理该问题"));
@@ -81,13 +88,12 @@ public class MultiAgentController {
 
     private String extractAgentType(String routing) {
         try {
-            var json = parseJson(routing);
-            String agent = json.get("agent").asString();
+            String agent = parseRoutingDecision(routing).agent();
             if ("order".equalsIgnoreCase(agent) || "rag".equalsIgnoreCase(agent)) {
                 return agent.toLowerCase();
             }
         } catch (Exception e) {
-            log.warn("路由解析失败，原始输出: {}", routing, e);
+            log.warn("MultiAgentController, extractAgentType, 路由解析失败，原始输出: {}", routing, e);
         }
         return fallbackAgentType(routing);
     }
@@ -109,10 +115,7 @@ public class MultiAgentController {
     /**
      * 清理并解析可能带有 Markdown 标记的 JSON 字符串
      */
-    public static JsonNode parseJson(String rawJson) throws Exception {
-        ObjectMapper mapper = new ObjectMapper();
-
-        // 清理步骤
+    private RoutingDecision parseRoutingDecision(String rawJson) {
         String cleanJson = rawJson
                 .replaceAll("```json\\s*", "")   // 去掉开头的 ```json
                 .replaceAll("```\\s*", "")       // 去掉结尾的 ```
@@ -125,6 +128,12 @@ public class MultiAgentController {
             cleanJson = cleanJson.substring(start, end + 1);
         }
 
-        return mapper.readTree(cleanJson);
+        return JSON_MAPPER.readValue(cleanJson, RoutingDecision.class);
+    }
+
+    /**
+     * 路由模型返回的分流结果。
+     */
+    private record RoutingDecision(String agent, String reason) {
     }
 }

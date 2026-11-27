@@ -1,8 +1,9 @@
 package com.example.multiagent.tools;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.stereotype.Component;
+
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Component
@@ -10,9 +11,9 @@ public class LogisticsQueryTool {
 
     @Tool(name = "query_logistics", description = "查询订单的物流轨迹详情")
     public String queryLogistics(String orderId) {
-        log.info("查询订单的物流轨迹详情：{}", orderId);
+        log.info("LogisticsQueryTool, queryLogistics, 查询订单的物流轨迹详情：{}", orderId);
         return switch (orderId) {
-            case "123456" -> """
+            case "12345", "123456" -> """
                 {
                     "tracking": [
                         {"time": "2026-06-22 08:00", "event": "包裹已揽收"},

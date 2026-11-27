@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${PGVECTOR_URL:jdbc:postgresql://localhost:5432/postgres}
+    username: ${PGVECTOR_USERNAME:postgres}
+    password: ${PGVECTOR_PASSWORD}
+  ai:
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
+        dimensions: ${EMBEDDING_DIMENSIONS:1536}
+        max-document-batch-size: 10000
