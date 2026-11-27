@@ -13,6 +13,8 @@ mvn spring-boot:run
 
 也可以运行 `mvn package`，再执行 `java -jar target/spring-boot-agent-demo-1.0.0.jar`。默认端口为 `8080`。
 
+默认 profile 为 `test`。从项目根目录启动时，可通过本地 `config/application-test.yml` 中的 `spring.ai.openai.api-key` 配置测试密钥。该文件已加入 Git 忽略规则，环境变量 `OPENAI_API_KEY` 优先。
+
 默认使用内存向量库，应用可在没有 PostgreSQL 和模型密钥的情况下启动。调用问答接口需要模型服务可用。首次进入 RAG 分支时，应用调用嵌入模型为内置知识生成向量。
 
 ## 接口示例

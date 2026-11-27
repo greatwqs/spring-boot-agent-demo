@@ -1,0 +1,4 @@
+spring:
+  ai:
+    openai:
+      api-key: "${OPENAI_API_KEY:填写智谱 AI 的 APIKEY}"
